@@ -46,9 +46,10 @@ create table if not exists public.payments (
   user_id uuid not null references auth.users(id) on delete cascade,
   provider text not null default 'flutterwave',
   provider_tx_ref text unique not null,
-  amount_minor integer not null check (amount_minor > 0),
+  amount integer not null check (amount > 0),
   currency text not null default 'UGX',
   purpose text not null check (purpose in ('subscription','mixtape_purchase')),
+  plan text check (plan in ('plus','creator')),
   status text not null default 'pending' check (status in ('pending','successful','failed')),
   created_at timestamptz not null default now(),
   confirmed_at timestamptz
@@ -57,7 +58,7 @@ create table if not exists public.payments (
 create table if not exists public.creator_payouts (
   id uuid primary key default gen_random_uuid(),
   creator_id uuid not null references auth.users(id) on delete cascade,
-  amount_minor integer not null check (amount_minor > 0),
+  amount integer not null check (amount > 0),
   currency text not null default 'UGX',
   status text not null default 'pending' check (status in ('pending','processing','paid','failed')),
   provider_reference text,
