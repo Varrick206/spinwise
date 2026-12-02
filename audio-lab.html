@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spinwise Audio Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#14121f;--panel:#211e31;--line:#39334f;--text:#f4f0ff;--muted:#aaa3bf;--pink:#ff4d86;--blue:#9295ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}.wrap{max-width:850px;margin:auto;padding:28px 18px 60px}a{color:var(--blue)}h1{font-size:clamp(2rem,7vw,3.5rem);line-height:1.05;margin:.4rem 0}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}input,button{font:inherit}input[type=file]{max-width:100%;padding:14px;border:1px dashed var(--line);border-radius:12px;width:100%}button{background:var(--pink);color:white;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.track{padding:14px 0;border-bottom:1px solid var(--line)}.track:last-child{border:0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}.metric{background:#171524;padding:12px;border-radius:12px}.metric strong{display:block;font-size:1.45rem}.bar{height:8px;background:#39334f;border-radius:8px;overflow:hidden;margin-top:7px}.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--pink))}audio{width:100%;margin-top:10px}.small{font-size:.88rem}.status{min-height:1.5em;color:var(--blue)}
+</style></head><body><main class="wrap">
+<a href="./">← Back to Spinwise</a><h1>Audio Lab</h1><p class="muted">Analyse audio you choose from your device. Files are processed locally in your browser and are not uploaded.</p>
+<section class="panel"><h2>Choose audio files</h2><input id="files" type="file" accept="audio/*" multiple><p class="small muted">MP3, WAV, M4A, AAC, OGG and other formats supported by your browser. Large files may take a little while.</p><p id="status" class="status" role="status"></p></section>
+<section id="results" class="panel" aria-live="polite"><p class="muted">Your analysis results will appear here.</p></section>
+</main>
+<script>
+const input=document.getElementById('files'),status=document.getElementById('status'),results=document.getElementById('results');
+const noteNames=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+function median(a){if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]}
+function analyse(buffer){
+ const sr=buffer.sampleRate,channel=buffer.getChannelData(0),hop=1024,frame=2048;
+ const rms=[],flux=[],chroma=new Array(12).fill(0),centroids=[];
+ let prev=new Float32Array(frame/2);
+ for(let start=0;start+frame<channel.length;start+=hop){
+  let energy=0;const re=new Float32Array(frame),im=new Float32Array(frame);
+  for(let j=0;j<frame;j++){const v=channel[start+j]*(.5-.5*Math.cos(2*Math.PI*j/(frame-1)));re[j]=v;energy+=v*v}
+  rms.push(Math.sqrt(energy/frame));
+  // A small radix-2 FFT for spectral features.
+  for(let i=1,j=0;i<frame;i++){let bit=frame>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){[re[i],re[j]]=[re[j],re[i]]}}
+  for(let len=2;len<=frame;len<<=1){const ang=-2*Math.PI/len;for(let i=0;i<frame;i+=len){for(let k=0;k<len/2;k++){const wr=Math.cos(ang*k),wi=Math.sin(ang*k),ur=re[i+k],ui=im[i+k],vr=re[i+k+len/2]*wr-im[i+k+len/2]*wi,vi=re[i+k+len/2]*wr+im[i+k+len/2]*wi;re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi}}}
+  let f=0,magSum=0,weighted=0;
+  for(let k=1;k<frame/2;k++){const mag=Math.hypot(re[k],im[k]);f+=Math.max(0,mag-prev[k]);prev[k]=mag;magSum+=mag;weighted+=mag*k*sr/frame;
+   const hz=k*sr/frame;if(hz>40&&hz<5000){const midi=Math.round(69+12*Math.log2(hz/440));if(midi>=0)chroma[((midi%12)+12)%12]+=mag}}
+  flux.push(f);centroids.push(magSum?weighted/magSum:0);
+ }
+ const mean=rms.reduce((a,b)=>a+b,0)/(rms.length||1),peak=Math.max(...rms,0);
+ // Estimate beat periodicity from positive spectral-flux peaks over a musical tempo range.
+ const env=flux.map((v,i)=>Math.max(0,v-(flux[i-1]||0)));
+ const envMean=env.reduce((a,b)=>a+b,0)/(env.length||1);const centered=env.map(v=>v-envMean);
+ const frameRate=sr/hop;let bestLag=0,best=-Infinity;
+ for(let bpm=70;bpm<=180;bpm++){const lag=Math.round(frameRate*60/bpm);let sum=0,n=0;for(let i=lag;i<centered.length;i++){sum+=centered[i]*centered[i-lag];n++}const score=n?sum/n:0;if(score>best){best=score;bestLag=lag}}
+ let bpm=bestLag?Math.round(frameRate*60/bestLag):0;if(bpm&&bpm<85)bpm*=2;if(bpm>180)bpm=Math.round(bpm/2);
+ const key=noteNames[chroma.indexOf(Math.max(...chroma))];
+ const energy=Math.round(Math.min(100,mean*500));
+ const brightness=Math.round(Math.min(100,(median(centroids)/5000)*100));
+ return {duration:buffer.duration,bpm,energy,brightness,key};
+}
+function fmt(sec){const m=Math.floor(sec/60),s=Math.floor(sec%60);return m+':'+String(s).padStart(2,'0')}
+input.addEventListener('change',async()=>{
+ const files=[...input.files];if(!files.length)return;results.innerHTML='';status.textContent='Preparing audio analyser…';
+ const ctx=new (window.AudioContext||window.webkitAudioContext)();
+ for(const file of files){
+  const card=document.createElement('article');card.className='track';card.innerHTML='<strong></strong><p class="muted small">Analysing…</p>';card.querySelector('strong').textContent=file.name;results.append(card);
+  try{const bytes=await file.arrayBuffer();const decoded=await ctx.decodeAudioData(bytes.slice(0));const a=analyse(decoded);
+   const p=card.querySelector('p');p.textContent=fmt(a.duration)+' · Local analysis complete';
+   const metrics=document.createElement('div');metrics.className='metrics';
+   [['Tempo',a.bpm+' BPM'],['Key estimate',a.key],['Energy',a.energy+'/100'],['Brightness',a.brightness+'/100']].forEach(([label,value])=>{const d=document.createElement('div');d.className='metric';const strong=document.createElement('strong');strong.textContent=value;const small=document.createElement('span');small.className='muted small';small.textContent=label;d.append(strong,small);metrics.append(d)});
+   card.append(metrics);const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('span');fill.style.width=a.energy+'%';bar.append(fill);card.append(bar);
+   const player=document.createElement('audio');player.controls=true;player.src=URL.createObjectURL(file);card.append(player);
+  }catch(e){card.querySelector('p').textContent='Could not decode this audio file in your browser.'}
+ }
+ await ctx.close();status.textContent='Finished. Your audio stayed on this device.';
+});
+</script></body></html>
