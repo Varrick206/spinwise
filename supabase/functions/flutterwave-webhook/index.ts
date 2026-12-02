@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     const { data: payment, error } = await admin.from("payments").select("*").eq("provider_tx_ref", txRef).single();
     if (error || !payment) return new Response("Unknown transaction", { status: 404 });
     if (payment.status === "successful") return new Response("Already processed", { status: 200 });
-    if (Number(verified.data.amount) * 100 < payment.amount_minor || verified.data.currency !== payment.currency) {
+    if (Number(verified.data.amount) < payment.amount || verified.data.currency !== payment.currency) {
       return new Response("Amount or currency mismatch", { status: 400 });
     }
 
@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     }).eq("id", payment.id);
     if (updateError) throw updateError;
 
-    const plan = event.data.meta?.plan;
+    const plan = payment.plan;
     if (payment.purpose === "subscription" && ["plus", "creator"].includes(plan)) {
       const { error: profileError } = await admin.from("profiles").update({ plan }).eq("id", payment.user_id);
       if (profileError) throw profileError;
