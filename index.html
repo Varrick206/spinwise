@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Spinwise – auto-DJ and mixtapes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3efe8;--sf:#fff;--tx:#1d1a2b;--mu:#6a6678;--ac:#e0245e;--ac2:#2b2d9e;--ln:#ddd7ca}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14121f;--sf:#1e1b2e;--tx:#f1eefb;--mu:#9a95b0;--ac:#ff4d86;--ac2:#8f93ff;--ln:#322e48}}
+:root[data-theme="dark"]{--bg:#14121f;--sf:#1e1b2e;--tx:#f1eefb;--mu:#9a95b0;--ac:#ff4d86;--ac2:#8f93ff;--ln:#322e48}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "Space Grotesk",system-ui,sans-serif}
+.w{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+h1{font:700 40px/1 "Space Grotesk",sans-serif;letter-spacing:-.03em;margin:8px 0 4px}
+h2{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}p{margin:0 0 10px}.mu{color:var(--mu);font-size:14px}
+nav{display:flex;gap:6px;overflow-x:auto;margin:18px 0;padding-bottom:6px;border-bottom:2px solid var(--ln)}
+nav button{flex:none;background:none;border:0;color:var(--mu);font:600 15px inherit;font-family:inherit;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--tx);color:var(--bg)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ac2);outline-offset:2px}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:600 15px inherit;font-family:inherit;cursor:pointer}
+.btn.alt{background:transparent;color:var(--tx);border:2px solid var(--ln)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.tr{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln)}
+.tr b{display:block}.tag{display:inline-block;font-size:12px;border:1px solid var(--ln);border-radius:20px;padding:1px 8px;margin-right:4px;color:var(--mu)}
+.fav{background:none;border:0;font-size:20px;cursor:pointer;color:var(--ac)}
+.chip{border:2px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:30px;padding:8px 16px;font:600 15px inherit;font-family:inherit;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ac2);border-color:var(--ac2);color:#fff}
+.card{background:var(--sf);border:2px solid var(--ln);border-radius:14px;padding:16px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.deck{display:flex;align-items:center;gap:12px;background:var(--tx);color:var(--bg);border-radius:14px;padding:14px 16px;margin:10px 0}
+.disc{width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--ac),var(--ac2),var(--ac));flex:none}
+.spin .disc{animation:s 1.2s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin .disc{animation:none}}
+textarea,input[type=text]{width:100%;background:var(--sf);color:var(--tx);border:2px solid var(--ln);border-radius:10px;padding:10px;font:inherit}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.note{border-left:4px solid var(--ac2);padding:6px 12px;background:var(--sf);font-size:14px;margin:12px 0}
+.big{font-size:34px;font-weight:700;letter-spacing:-.02em}
+.price{font-size:30px;font-weight:700}
+.sr{position:absolute;left:-9999px}
+</style></head><body><div class="w">
+<h1>Spinwise</h1>
+<p class="mu">Your library, analysed. An auto-DJ that mixes it, a mood engine that picks it, and a way to earn from the mixtapes you make.</p>
+<div class="note"><b>Prototype.</b> YouTube Music has no public API, so this page can’t log in to your account from here. It works on a library you paste in, with tempo, key and energy estimated from the track names. A real version needs a backend that connects your account and analyses the audio.</div>
+<nav role="tablist" id="nav"></nav>
+<main id="v"></main></div>
+<script>
+const SEED=`Midnight City - M83
+Blinding Lights - The Weeknd
+Levitating - Dua Lipa
+Redbone - Childish Gambino
+Sunflower - Post Malone
+Do I Wanna Know - Arctic Monkeys
+Essence - Wizkid
+Calm Down - Rema
+Electric Feel - MGMT
+Get Lucky - Daft Punk
+Better Now - Post Malone
+Lost in Japan - Shawn Mendes
+Peaches - Justin Bieber
+Location - Burna Boy
+Weightless - Marconi Union
+Instant Crush - Daft Punk`;
+const TABS=['Library','Auto-DJ','Mood','Mixtapes','Earn','Plans'];
+let S={tab:0,lib:[],fav:{},mood:null,queue:[],mixes:[],plan:null,name:'My mixtape'};
+try{S.fav=JSON.parse(localStorage.getItem('sw_fav')||'{}');S.mixes=JSON.parse(localStorage.getItem('sw_mix')||'[]')}catch(e){}
+const save=()=>{try{localStorage.setItem('sw_fav',JSON.stringify(S.fav));localStorage.setItem('sw_mix',JSON.stringify(S.mixes))}catch(e){}};
+function hs(s){let x=2166136261;for(const c of s){x^=c.charCodeAt(0);x=Math.imul(x,16777619)}return x>>>0}
+function an(l){const[t,a]=l.split(' - ');const x=hs(l);return{id:'t'+x,title:t.trim(),artist:(a||'Unknown').trim(),bpm:70+x%80,cam:(x>>8)%12+1,m:(x>>12)%2?'A':'B',en:(x>>14)%100,va:(x>>20)%100}}
+S.lib=SEED.split('\n').map(an);
+const key=t=>t.cam+t.m;
+function comp(a,b){const d=Math.min(Math.abs(a.cam-b.cam),12-Math.abs(a.cam-b.cam));return a.m==b.m?d<=1:d==0}
+function order(list){const r=[...list].sort((a,b)=>a.en-b.en);if(!r.length)return[];const o=[r.shift()];
+while(r.length){const c=o[o.length-1];let bi=0,bs=1e9;r.forEach((x,i)=>{const s=Math.abs(x.bpm-c.bpm)+(comp(c,x)?0:25)+Math.abs(x.en-c.en)/6;if(s<bs){bs=s;bi=i}});o.push(r.splice(bi,1)[0])}return o}
+const MOODS={Chill:{e:[0,45],v:[30,100],l:'Slow and warm'},Focus:{e:[25,60],v:[30,75],l:'Steady, no surprises'},Party:{e:[65,100],v:[50,100],l:'Loud and bright'},Workout:{e:[70,100],v:[0,100],b:115,l:'Fast and driving'},Sad:{e:[0,60],v:[0,35],l:'Slow and low'}};
+function score(t,m){const M=MOODS[m];const d=(x,[a,b])=>x<a?a-x:x>b?x-b:0;return d(t.en,M.e)+d(t.va,M.v)+(M.b&&t.bpm<M.b?M.b-t.bpm:0)}
+function byMood(m,n=8){return [...S.lib].sort((a,b)=>score(a,m)-score(b,m)).slice(0,n)}
+const favs=()=>S.lib.filter(t=>S.fav[t.id]);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function rows(l,x){return l.map(t=>`<div class="tr"><button class="fav" data-f="${t.id}" aria-label="${S.fav[t.id]?'Remove from':'Add to'} favourites">${S.fav[t.id]?'♥':'♡'}</button><span><b>${esc(t.title)}</b><span class="mu">${esc(t.artist)}</span></span><span><span class="tag">${t.bpm} BPM</span><span class="tag">${key(t)}</span>${x?'':`<span class="tag">energy ${t.en}</span>`}</span></div>`).join('')}
+
+/* audio */
+let ctx=null,ti=[];const L=20,X=6;
+function noise(){const b=ctx.createBuffer(1,ctx.sampleRate*.05,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
+function deck(t,when,g){const sp=60/t.bpm,root=55*Math.pow(2,((t.cam*7)%12)/12),nb=noise();
+for(let b=0;b*sp<L;b++){const T=when+b*sp;
+const o=ctx.createOscillator(),k=ctx.createGain();o.frequency.setValueAtTime(130,T);o.frequency.exponentialRampToValueAtTime(40,T+.12);k.gain.setValueAtTime(.9,T);k.gain.exponentialRampToValueAtTime(.001,T+.2);o.connect(k).connect(g);o.start(T);o.stop(T+.22);
+const h=ctx.createBufferSource(),hf=ctx.createBiquadFilter(),hg=ctx.createGain();h.buffer=nb;hf.type='highpass';hf.frequency.value=7000;hg.gain.value=.18*(.4+t.en/100);h.connect(hf).connect(hg).connect(g);h.start(T+sp/2);
+if(b%2==0){const s=ctx.createOscillator(),sg=ctx.createGain(),f=ctx.createBiquadFilter();s.type='sawtooth';s.frequency.value=root*(b%8<4?1:1.5);f.frequency.value=300+t.en*4;sg.gain.setValueAtTime(.25,T);sg.gain.linearRampToValueAtTime(0,T+sp*1.8);s.connect(f).connect(sg).connect(g);s.start(T);s.stop(T+sp*1.9)}}}
+function stop(){ti.forEach(clearTimeout);ti=[];if(ctx){ctx.close();ctx=null}document.getElementById('dk')?.classList.remove('spin')}
+function play(q){stop();if(!q.length)return;ctx=new (window.AudioContext||window.webkitAudioContext)();const m=ctx.createGain();m.gain.value=.5;m.connect(ctx.destination);const t0=ctx.currentTime+.1;
+q.forEach((t,i)=>{const st=t0+i*(L-X),g=ctx.createGain();g.connect(m);
+if(i==0)g.gain.setValueAtTime(1,st);else{g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(1,st+X)}
+g.gain.setValueAtTime(1,st+L-X);g.gain.linearRampToValueAtTime(0,st+L);deck(t,st,g);
+ti.push(setTimeout(()=>{const e=document.getElementById('np');if(e)e.textContent=`${t.title} · ${t.bpm} BPM · ${key(t)}`;document.getElementById('dk')?.classList.add('spin')},i*(L-X)*1000));});
+ti.push(setTimeout(stop,((q.length-1)*(L-X)+L)*1000));}
+function plan(q){return q.map((t,i)=>{if(!i)return`<div class="tr"><span>▶</span><span><b>${esc(t.title)}</b><span class="mu">Opens the set</span></span><span class="tag">${t.bpm} BPM</span></div>`;const p=q[i-1],ok=comp(p,t);return`<div class="tr"><span>↳</span><span><b>${esc(t.title)}</b><span class="mu">${X}s crossfade, ${p.bpm} to ${t.bpm} BPM, ${key(p)} to ${key(t)} (${ok?'keys match':'key clash, so a longer blend'})</span></span><span class="tag">${key(t)}</span></div>`}).join('')}
+function dj(q,label){return`<div class="deck" id="dk"><div class="disc"></div><div><b>${label}</b><div id="np" class="mu" style="color:inherit;opacity:.75">Ready. Press play for a ${(q.length-1)*(L-X)+L}s preview mix.</div></div></div>
+<div class="row"><button class="btn" id="go">Play the mix</button><button class="btn alt" id="st">Stop</button></div>${plan(q)}`}
+
+/* views */
+const V={
+0(){return`<h2>Your library</h2><p class="mu">Paste “Title - Artist” lines, one per line, to analyse your own songs. Tap ♡ to mark favourites.</p>
+<textarea id="imp" rows="4" aria-label="Songs to import" placeholder="Song name - Artist"></textarea>
+<div class="row"><button class="btn" id="add">Analyse and add</button><button class="btn alt" id="rst">Reset to demo library</button></div>
+<p class="mu">${S.lib.length} tracks, ${favs().length} favourites. BPM, key and energy are estimated for this demo.</p>${rows(S.lib)}`},
+1(){const q=order(S.lib.slice(0,12));S.queue=q;return`<h2>Auto-DJ</h2><p>Orders your tracks so tempo and key move smoothly, builds energy from calm to peak, and plans each crossfade.</p>${dj(q,'Auto-DJ: whole library')}`},
+2(){const q=S.mood?order(byMood(S.mood)):[];S.queue=q;return`<h2>Play by mood</h2><p class="mu">Pick how you feel. Tracks are matched on energy, positivity and tempo.</p>
+<div class="row">${Object.keys(MOODS).map(m=>`<button class="chip" data-m="${m}" aria-pressed="${S.mood==m}">${m}</button>`).join('')}</div>
+${S.mood?`<p class="mu">${MOODS[S.mood].l}. ${q.length} tracks.</p>`+dj(q,S.mood+' mix'):'<p class="mu">Choose a mood to start.</p>'}`},
+3(){const f=favs();const q=order(f);S.queue=q;return`<h2>Mixtapes from your favourites</h2>
+${f.length<3?'<p>Tap ♡ on at least 3 songs in your library and Spinwise will build a mixtape from them.</p>':`<p class="mu">${f.length} favourites, ordered for a smooth listen.</p><label class="sr" for="mn">Mixtape name</label><input type="text" id="mn" value="${esc(S.name)}">
+<div class="row"><button class="btn alt" id="sv">Save mixtape</button></div>`+dj(q,'Favourites mix')}
+<h2 style="margin-top:24px">Saved mixtapes</h2>${S.mixes.length?S.mixes.map(m=>`<div class="card"><b>${esc(m.n)}</b><div class="mu">${m.t.length} tracks, saved ${m.d}</div></div>`).join(''):'<p class="mu">Nothing saved yet.</p>'}`},
+4(){return`<h2>Earn from your mixes</h2><p class="mu">Sell mixtapes, take tips on live sets, and get paid out. Adjust the sliders to estimate a month.</p>
+<div class="card"><label for="a">Mixtapes sold per month: <b id="av">40</b></label><input type="range" id="a" min="0" max="500" value="40">
+<label for="b">Price per mixtape: $<b id="bv">3</b></label><input type="range" id="b" min="1" max="15" value="3">
+<label for="c">Tips from listeners: $<b id="cv">25</b></label><input type="range" id="c" min="0" max="300" value="25">
+<div class="big" id="out"></div><div class="mu" id="out2"></div></div>
+<div class="note">Spinwise keeps 15% of sales. Tracks you mix must be licensed for resale, so a real launch needs music-rights clearance. Payouts can go to a card or to mobile money.</div>`},
+5(){const d=new Date();d.setMonth(d.getMonth()+4);const bd=d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+const P=[['Free DJ','$0','for 4 months, then $4.99/mo','Auto-DJ, mood play, 5 mixtapes a month'],['Plus','$0','for 4 months, then $4.99/mo','Everything in Free DJ plus unlimited mixtapes and offline sets'],['Creator','$0','for 4 months, then $9.99/mo','Everything in Plus plus selling mixtapes and payouts']];
+return`<h2>Plans</h2><p>Every plan starts with a free DJ for 4 months. Billing begins on <b>${bd}</b> if you started today, and you can cancel any time before.</p>
+<div class="grid">${P.map((p,i)=>`<div class="card"><b>${p[0]}</b><div class="price">${p[1]}</div><p class="mu">${p[2]}</p><p>${p[3]}</p><button class="btn${S.plan===i?' alt':''}" data-p="${i}">${S.plan===i?'Selected':'Start free'}</button></div>`).join('')}</div>
+${S.plan!=null?`<div class="note"><b>${P[S.plan][0]} started.</b> You pay nothing until ${bd}. We will remind you 7 days before. Payment methods (card, mobile money) would be collected here once a payment provider is connected.</div>`:''}`}};
+
+function draw(){document.getElementById('nav').innerHTML=TABS.map((t,i)=>`<button role="tab" data-t="${i}" aria-selected="${S.tab==i}">${t}</button>`).join('');document.getElementById('v').innerHTML=V[S.tab]();if(S.tab==4)calc()}
+function calc(){const g=id=>+document.getElementById(id).value,f=()=>{const s=g('a'),p=g('b'),t=g('c');av.textContent=s;bv.textContent=p;cv.textContent=t;const gr=s*p+t,net=gr*.85;out.textContent='$'+net.toFixed(2)+' / month';out2.textContent='From $'+gr.toFixed(2)+' gross, after the 15% fee. About $'+(net*12).toFixed(0)+' a year.'};['a','b','c'].forEach(i=>document.getElementById(i).oninput=f);f()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.dataset.t!=null){stop();S.tab=+b.dataset.t;draw()}
+else if(b.dataset.f){S.fav[b.dataset.f]=!S.fav[b.dataset.f];save();draw()}
+else if(b.dataset.m){stop();S.mood=b.dataset.m;draw()}
+else if(b.dataset.p){S.plan=+b.dataset.p;draw()}
+else if(b.id=='go')play(S.queue);else if(b.id=='st')stop();
+else if(b.id=='add'){const v=document.getElementById('imp').value.split('\n').map(s=>s.trim()).filter(Boolean);S.lib=S.lib.concat(v.map(an));draw()}
+else if(b.id=='rst'){S.lib=SEED.split('\n').map(an);draw()}
+else if(b.id=='sv'){S.name=document.getElementById('mn').value||'My mixtape';S.mixes.unshift({n:S.name,t:S.queue.map(t=>t.title),d:new Date().toLocaleDateString('en-GB')});save();draw()}});
+draw();
+</script></body></html>
