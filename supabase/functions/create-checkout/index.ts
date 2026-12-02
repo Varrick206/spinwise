@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     if (!secret) throw new Error("Payment provider is not configured.");
     const txRef = `sw_${user.id}_${crypto.randomUUID()}`;
     const { error: insertError } = await supabase.from("payments").insert({
-      user_id: user.id, provider_tx_ref: txRef, amount_minor: plan.amount,
+      user_id: user.id, provider_tx_ref: txRef, amount: plan.amount, plan: body.plan,
       currency: plan.currency, purpose: "subscription",
     });
     if (insertError) throw insertError;
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        tx_ref: txRef, amount: plan.amount / 100, currency: plan.currency,
+        tx_ref: txRef, amount: plan.amount, currency: plan.currency,
         redirect_url: Deno.env.get("PAYMENT_REDIRECT_URL"),
         customer: { email: user.email },
         customizations: { title: "Spinwise", description: plan.name },
