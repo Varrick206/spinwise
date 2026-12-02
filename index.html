@@ -37,7 +37,7 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 </style></head><body><div class="w">
 <h1>Spinwise</h1>
 <p class="mu">Your library, analysed. An auto-DJ that mixes it, a mood engine that picks it, and a way to earn from the mixtapes you make.</p>
-<div class="note"><b>Prototype.</b> YouTube Music has no public API, so this page can’t log in to your account from here. It works on a library you paste in, with tempo, key and energy estimated from the track names. A real version needs a backend that connects your account and analyses the audio.</div>
+<div class="note"><b>Open music catalogue.</b> Search and preview recordings from the Internet Archive below. Track availability and reuse rights vary; always check the source licence. The original demo library still uses illustrative metadata.</div>
 <p><a href="audio-lab.html" style="color:var(--ac2);font-weight:700">Open Audio Lab → Analyse real audio files on this device</a></p>
 <nav role="tablist" id="nav"></nav>
 <main id="v"></main></div>
@@ -133,4 +133,4 @@ else if(b.id=='add'){const v=document.getElementById('imp').value.split('\n').ma
 else if(b.id=='rst'){S.lib=SEED.split('\n').map(an);draw()}
 else if(b.id=='sv'){S.name=document.getElementById('mn').value||'My mixtape';S.mixes.unshift({n:S.name,t:S.queue.map(t=>t.title),d:new Date().toLocaleDateString('en-GB')});save();draw()}});
 draw();
-</script></body></html>
+</script><script src="archive-music.js"></script></body></html>
