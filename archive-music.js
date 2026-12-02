@@ -32,7 +32,7 @@
     }
     if (h.textContent.trim() === 'Auto-DJ' && !document.querySelector('#spinwise-ai-dj')) {
       const box = document.createElement('section'); box.id = 'spinwise-ai-dj'; box.className = 'card';
-      box.innerHTML = '<h2>Spinwise Music AI · Auto-DJ</h2><p class="mu">Build a real playlist from your saved Internet Archive tracks. The DJ intelligence beta reads titles and artist metadata to match your mood and sequence a set. Playback uses the actual recordings.</p><div class="row"><label for="dj-mood">Mood</label><select id="dj-mood" style="padding:9px;border:2px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--tx)"><option>Party</option><option>Chill</option><option>Focus</option><option>Workout</option><option>Romantic</option></select><button class="btn" id="dj-build">Build AI mix</button></div><p class="mu" id="dj-status" aria-live="polite">Save at least two tracks from Discover open music, then build your mix.</p><div id="dj-queue"></div><div class="row"><button class="btn" id="dj-play" disabled>Play Auto-DJ</button><button class="btn alt" id="dj-stop" disabled>Stop</button></div><p class="mu">Crossfade: 6 seconds where track duration information is available. This beta uses metadata-based mood matching, not a trained generative music model.</p>';
+      box.innerHTML = '<h2>Spinwise Music AI · Auto-DJ</h2><p class="mu">Build a real playlist from your saved Internet Archive tracks. The DJ intelligence beta reads titles and artist metadata to match your mood and sequence a set. Playback uses the actual recordings.</p><div class="row"><label for="dj-mood">Mood</label><select id="dj-mood" style="padding:9px;border:2px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--tx)"><option>Party</option><option>Chill</option><option>Focus</option><option>Workout</option><option>Romantic</option></select><button class="btn" id="dj-build">Build AI mix</button></div><p class="mu" id="dj-status" aria-live="polite">Save at least two tracks from Discover open music, then build your mix.</p><div id="dj-queue"></div><div class="row"><button class="btn" id="dj-play" disabled>Play Auto-DJ</button><button class="btn alt" id="dj-stop" disabled>Stop</button></div><p class="mu">Tracks play in sequence; transition timing depends on each recording's playback stream. This beta uses metadata-based mood matching, not a trained generative music model.</p>';
       h.insertAdjacentElement('afterend', box);
     }
   }
@@ -103,21 +103,7 @@
     a.src = t.url; a.volume = 1; a.onended = () => { if (playing && !fading) playTrack(current+1,1-active); };
     a.onerror = () => { status('Could not play "'+t.title+'". Skipping to the next recording…'); playTrack(current+1,1-active); };
     a.play().then(() => status('Now playing '+(index+1)+'/'+queue.length+': '+t.title+' — '+t.artist)).catch(() => { status('Playback was blocked or unavailable. Press Play Auto-DJ again, or try another recording.'); stopDJ(); });
-    a.ontimeupdate = () => {
-      if (!playing || fading || !Number.isFinite(a.duration) || a.duration < 12) return;
-      if (a.duration-a.currentTime <= 6 && index+1 < queue.length) {
-        fading = true; const nextSlot = 1-slot, next = players[nextSlot];
-        next.src = queue[index+1].url; next.volume = 0;
-        next.play().then(() => {
-          let step = 0;
-          fadeTimer = setInterval(() => {
-            step++; const p = Math.min(step/30,1);
-            a.volume = 1-p; next.volume = p;
-            if (p >= 1) { clearInterval(fadeTimer); fadeTimer = null; a.pause(); a.onended = null; fading = false; current = index+1; active = nextSlot; status('Now playing '+(current+1)+'/'+queue.length+': '+queue[current].title+' — '+queue[current].artist); }
-          },200);
-        }).catch(() => { fading = false; });
-      }
-    };
+    a.ontimeupdate = null;
   }
   function startDJ() {
     if (!queue.length) { status('Build a mix first.'); return; }
